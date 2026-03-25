@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>PhishGuard — Real-Time Phishing Detector</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --bg: #080810;
+      --surface: #0f0f1c;
+      --card: #13131f;
+      --border: #1e1e30;
+      --accent: #6c63ff;
+      --accent2: #ff6584;
+      --safe: #00e676;
+      --warn: #ffb300;
+      --danger: #ff1744;
+      --text: #e8e8f0;
+      --muted: #6b6b8a;
+      --font-display: 'Syne', sans-serif;
+      --font-mono: 'Space Mono', monospace;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-display);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Noise overlay ── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.4;
+    }
+
+    /* ── Grid bg ── */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(108,99,255,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(108,99,255,0.04) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── NAV ── */
+    nav {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 100;
+      padding: 20px 40px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(8,8,16,0.8);
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-logo {
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .nav-logo span {
+      color: var(--accent);
+    }
+
+    .nav-badge {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      background: rgba(108,99,255,0.15);
+      border: 1px solid rgba(108,99,255,0.3);
+      color: var(--accent);
+      padding: 4px 10px;
+      border-radius: 20px;
+    }
+
+    /* ── HERO ── */
+    .hero {
+      position: relative;
+      z-index: 1;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 120px 20px 60px;
+      text-align: center;
+    }
+
+    .hero-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--accent);
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      margin-bottom: 24px;
+      opacity: 0;
+      animation: fadeUp 0.6s ease forwards 0.2s;
+    }
+
+    .hero h1 {
+      font-size: clamp(40px, 8vw, 80px);
+      font-weight: 800;
+      line-height: 1.05;
+      letter-spacing: -2px;
+      margin-bottom: 20px;
+      opacity: 0;
+      animation: fadeUp 0.6s ease forwards 0.4s;
+    }
+
+    .hero h1 em {
+      font-style: normal;
+      color: var(--accent);
+      position: relative;
+    }
+
+    .hero h1 em::after {
+      content: '';
+      position: absolute;
+      bottom: 4px; left: 0; right: 0;
+      height: 3px;
+      background: var(--accent);
+      opacity: 0.4;
+      border-radius: 2px;
+    }
+
+    .hero p {
+      font-size: 18px;
+      color: var(--muted);
+      max-width: 500px;
+      line-height: 1.7;
+      margin-bottom: 48px;
+      opacity: 0;
+      animation: fadeUp 0.6s ease forwards 0.6s;
+    }
+
+    /* ── SCANNER CARD ── */
+    .scanner-wrap {
+      opacity: 0;
+      animation: fadeUp 0.7s ease forwards 0.8s;
+      width: 100%;
+      max-width: 620px;
+    }
+
+    .scanner-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 32px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .scanner-card::before {
+      content: '';
+      position: absolute;
+      top: -60px; left: 50%;
+      transform: translateX(-50%);
+      width: 300px; height: 120px;
+      background: radial-gradient(ellipse, rgba(108,99,255,0.15) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    .scanner-label {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+
+    .scanner-input-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .scanner-input {
+      flex: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .scanner-input:focus {
+      border-color: var(--accent);
+    }
+
+    .scanner-input::placeholder {
+      color: var(--muted);
+    }
+
+    .scan-btn {
+      background: var(--accent);
+      color: white;
+      border: none;
+      border-radius: 10px;
+      padding: 14px 24px;
+      font-family: var(--font-display);
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+
+    .scan-btn:hover {
+      background: #8a82ff;
+      transform: translateY(-1px);
+    }
+
+    .scan-btn:active { transform: translateY(0); }
+    .scan-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+    /* Quick test URLs */
+    .quick-tests {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+
+    .quick-label {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      width: 100%;
+      margin-bottom: 4px;
+    }
+
+    .quick-btn {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.2s;
+      text-align: left;
+    }
+
+    .quick-btn:hover { border-color: var(--accent); color: var(--text); }
+    .quick-btn.phishing { border-color: rgba(255,23,68,0.3); color: #ff6b6b; }
+    .quick-btn.safe-url { border-color: rgba(0,230,118,0.3); color: #69f0ae; }
+
+    /* Result */
+    .result-area {
+      min-height: 80px;
+      border-radius: 12px;
+      padding: 20px;
+      display: none;
+      align-items: center;
+      gap: 16px;
+      transition: all 0.3s;
+    }
+
+    .result-area.show { display: flex; }
+    .result-area.loading { background: rgba(108,99,255,0.08); border: 1px solid rgba(108,99,255,0.2); justify-content: center; }
+    .result-area.safe { background: rgba(0,230,118,0.08); border: 1px solid rgba(0,230,118,0.25); }
+    .result-area.phishing { background: rgba(255,23,68,0.08); border: 1px solid rgba(255,23,68,0.25); }
+    .result-area.suspicious { background: rgba(255,179,0,0.08); border: 1px solid rgba(255,179,0,0.25); }
+    .result-area.error { background: rgba(255,101,132,0.08); border: 1px solid rgba(255,101,132,0.2); }
+
+    .result-emoji { font-size: 32px; flex-shrink: 0; }
+
+    .result-info { flex: 1; }
+
+    .result-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .result-area.safe .result-title { color: var(--safe); }
+    .result-area.phishing .result-title { color: var(--danger); }
+    .result-area.suspicious .result-title { color: var(--warn); }
+    .result-area.error .result-title { color: var(--accent2); }
+
+    .result-detail {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    .result-score {
+      font-family: var(--font-mono);
+      font-size: 22px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .result-area.safe .result-score { color: var(--safe); }
+    .result-area.phishing .result-score { color: var(--danger); }
+    .result-area.suspicious .result-score { color: var(--warn); }
+
+    .spinner {
+      width: 24px; height: 24px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      margin-right: 12px;
+    }
+
+    /* ── HOW IT WORKS ── */
+    .section {
+      position: relative;
+      z-index: 1;
+      max-width: 1000px;
+      margin: 0 auto;
+      padding: 80px 20px;
+    }
+
+    .section-tag {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--accent);
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+
+    .section h2 {
+      font-size: 36px;
+      font-weight: 800;
+      letter-spacing: -1px;
+      margin-bottom: 48px;
+    }
+
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }
+
+    .feature-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      transition: border-color 0.2s, transform 0.2s;
+    }
+
+    .feature-card:hover {
+      border-color: rgba(108,99,255,0.4);
+      transform: translateY(-2px);
+    }
+
+    .feature-icon {
+      font-size: 28px;
+      margin-bottom: 14px;
+    }
+
+    .feature-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    .feature-desc {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.7;
+    }
+
+    /* ── SCORING TABLE ── */
+    .score-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+
+    .score-table th {
+      text-align: left;
+      padding: 12px 16px;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+      font-weight: 400;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    .score-table td {
+      padding: 12px 16px;
+      border-bottom: 1px solid rgba(30,30,48,0.5);
+      color: var(--text);
+    }
+
+    .score-table tr:last-child td { border-bottom: none; }
+
+    .score-table tr:hover td { background: rgba(108,99,255,0.04); }
+
+    .pts {
+      font-weight: 700;
+      color: var(--danger);
+    }
+
+    .pts.green { color: var(--safe); }
+
+    /* ── FOOTER ── */
+    footer {
+      position: relative;
+      z-index: 1;
+      text-align: center;
+      padding: 40px 20px;
+      border-top: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    footer a { color: var(--accent); text-decoration: none; }
+
+    /* ── ANIMATIONS ── */
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* ── RESPONSIVE ── */
+    @media (max-width: 600px) {
+      nav { padding: 16px 20px; }
+      .scanner-input-row { flex-direction: column; }
+      .scan-btn { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-logo">🛡️ Phish<span>Guard</span></div>
+  <div class="nav-badge">LIVE DEMO</div>
+</nav>
+
+<!-- HERO -->
+<section class="hero">
+  <p class="hero-tag">// Real-Time URL Security Scanner</p>
+  <h1>Detect <em>Phishing</em><br/>Before It Strikes</h1>
+  <p>Paste any URL below and our ML-powered engine will analyze it instantly for phishing patterns, suspicious domains, and security threats.</p>
+
+  <div class="scanner-wrap">
+    <div class="scanner-card">
+      <p class="scanner-label">// Scan URL</p>
+      <div class="scanner-input-row">
+        <input type="text" class="scanner-input" id="urlInput" placeholder="https://example.com or paste any suspicious link..."/>
+        <button class="scan-btn" id="scanBtn" onclick="scanURL()">Scan →</button>
+      </div>
+
+      <div class="quick-tests">
+        <p class="quick-label">// Quick Test</p>
+        <button class="quick-btn safe-url" onclick="setURL('https://www.google.com')">✅ google.com</button>
+        <button class="quick-btn safe-url" onclick="setURL('https://www.github.com')">✅ github.com</button>
+        <button class="quick-btn phishing" onclick="setURL('http://paypal-secure-login.xyz/account/verify')">🚨 paypal-secure-login.xyz</button>
+        <button class="quick-btn phishing" onclick="setURL('http://amazon-update-account.tk/signin')">🚨 amazon-update-account.tk</button>
+        <button class="quick-btn phishing" onclick="setURL('http://192.168.1.1/login/secure/paypal')">🚨 IP-based login</button>
+        <button class="quick-btn phishing" onclick="setURL('http://free-prize-winner-click.tk/claim')">🚨 free-prize-winner.tk</button>
+      </div>
+
+      <div class="result-area" id="resultArea">
+        <div class="result-emoji" id="resultEmoji"></div>
+        <div class="result-info">
+          <div class="result-title" id="resultTitle"></div>
+          <div class="result-detail" id="resultDetail"></div>
+        </div>
+        <div class="result-score" id="resultScore"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- HOW IT WORKS -->
+<section class="section">
+  <p class="section-tag">// How It Works</p>
+  <h2>Smart URL Analysis Engine</h2>
+  <div class="features-grid">
+    <div class="feature-card">
+      <div class="feature-icon">🔬</div>
+      <div class="feature-title">15+ Feature Extraction</div>
+      <div class="feature-desc">Analyzes URL length, subdomain depth, special characters, TLD reputation, and more in milliseconds.</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🏷️</div>
+      <div class="feature-title">Brand Impersonation Detection</div>
+      <div class="feature-desc">Detects when phishers use brand names like PayPal or Amazon in URLs that aren't on the official domain.</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🌐</div>
+      <div class="feature-title">Suspicious TLD Scoring</div>
+      <div class="feature-desc">Flags high-risk TLDs like .xyz, .tk, .ml, .cf commonly used in phishing campaigns.</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🤖</div>
+      <div class="feature-title">Risk Score (0–100)</div>
+      <div class="feature-desc">Every URL gets a risk score. Above 40 = Phishing, 20–39 = Suspicious, below 20 = Safe.</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🛡️</div>
+      <div class="feature-title">Chrome Extension</div>
+      <div class="feature-desc">Available as a Chrome Extension that scans your current tab URL with one click while you browse.</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">⚡</div>
+      <div class="feature-title">Live REST API</div>
+      <div class="feature-desc">Powered by a Python Flask backend deployed on Render. Accepts any URL and returns instant JSON results.</div>
+    </div>
+  </div>
+</section>
+
+<!-- SCORING -->
+<section class="section" style="padding-top: 0;">
+  <p class="section-tag">// Scoring Engine</p>
+  <h2>How Risk Score is Calculated</h2>
+  <div style="background: var(--card); border: 1px solid var(--border); border-radius: 16px; overflow: hidden;">
+    <table class="score-table">
+      <thead>
+        <tr>
+          <th>Signal</th>
+          <th>Points</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>IP address used as domain</td><td class="pts">+40</td></tr>
+        <tr><td>Brand name on wrong domain (paypal, amazon...)</td><td class="pts">+35</td></tr>
+        <tr><td>@ symbol in URL</td><td class="pts">+30</td></tr>
+        <tr><td>Suspicious TLD (.xyz, .tk, .ml, .cf...)</td><td class="pts">+25</td></tr>
+        <tr><td>Multiple suspicious keywords</td><td class="pts">+25</td></tr>
+        <tr><td>Too many subdomains (3+)</td><td class="pts">+20</td></tr>
+        <tr><td>HTTP instead of HTTPS</td><td class="pts">+10</td></tr>
+        <tr><td>Multiple hyphens in domain</td><td class="pts">+10 each</td></tr>
+        <tr><td>Known trusted domain (google.com, github.com...)</td><td class="pts green">−40</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <p>Built by <a href="https://linkedin.com/in/priyadharshan-s-271820269" target="_blank">Priyadharshan S</a> · NASA Space Apps Challenge 2024 Participant</p>
+  <p style="margin-top: 8px;">API: <a href="https://phishing-detector-api-1-02jh.onrender.com" target="_blank">phishing-detector-api-1-02jh.onrender.com</a></p>
+</footer>
+
+<script>
+  const API = "https://phishing-detector-api-1-02jh.onrender.com/predict";
+
+  function setURL(url) {
+    document.getElementById("urlInput").value = url;
+    scanURL();
+  }
+
+  async function scanURL() {
+    const url = document.getElementById("urlInput").value.trim();
+    if (!url) return;
+
+    const area = document.getElementById("resultArea");
+    const btn = document.getElementById("scanBtn");
+
+    // Loading state
+    area.className = "result-area show loading";
+    area.innerHTML = `<div class="spinner"></div><span style="color:var(--muted);font-family:var(--font-mono);font-size:13px;">Analyzing URL...</span>`;
+    btn.disabled = true;
+
+    // Wake message after 5s
+    const wakeTimer = setTimeout(() => {
+      area.innerHTML = `<div class="spinner"></div><span style="color:var(--muted);font-family:var(--font-mono);font-size:13px;">Waking up server... (~30 sec on first request)</span>`;
+    }, 5000);
+
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 60000);
+
+      const res = await fetch(API, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+        signal: controller.signal
+      });
+
+      clearTimeout(timeout);
+      clearTimeout(wakeTimer);
+      const data = await res.json();
+
+      const reason = data.reasons && data.reasons[0] ? data.reasons[0] : "No specific threat patterns found";
+
+      if (data.prediction === "phishing") {
+        area.className = "result-area show phishing";
+        area.innerHTML = `
+          <div class="result-emoji">🚨</div>
+          <div class="result-info">
+            <div class="result-title">Phishing Detected!</div>
+            <div class="result-detail">${reason}</div>
+          </div>
+          <div class="result-score" style="color:var(--danger)">Risk ${data.risk_score}</div>`;
+      } else if (data.prediction === "suspicious") {
+        area.className = "result-area show suspicious";
+        area.innerHTML = `
+          <div class="result-emoji">⚠️</div>
+          <div class="result-info">
+            <div class="result-title">Suspicious URL</div>
+            <div class="result-detail">${reason}</div>
+          </div>
+          <div class="result-score" style="color:var(--warn)">Risk ${data.risk_score}</div>`;
+      } else {
+        area.className = "result-area show safe";
+        area.innerHTML = `
+          <div class="result-emoji">✅</div>
+          <div class="result-info">
+            <div class="result-title">URL is Safe</div>
+            <div class="result-detail">No phishing patterns detected · Confidence ${(data.confidence*100).toFixed(0)}%</div>
+          </div>
+          <div class="result-score" style="color:var(--safe)">Risk ${data.risk_score}</div>`;
+      }
+    } catch(err) {
+      clearTimeout(wakeTimer);
+      area.className = "result-area show error";
+      if (err.name === "AbortError") {
+        area.innerHTML = `<div class="result-emoji">⏱️</div><div class="result-info"><div class="result-title">Timed Out</div><div class="result-detail">Server took too long. Try again in a moment.</div></div>`;
+      } else {
+        area.innerHTML = `<div class="result-emoji">⚠️</div><div class="result-info"><div class="result-title">Connection Failed</div><div class="result-detail">Could not reach the API. Try again shortly.</div></div>`;
+      }
+    }
+
+    btn.disabled = false;
+  }
+
+  document.getElementById("urlInput").addEventListener("keypress", e => {
+    if (e.key === "Enter") scanURL();
+  });
+</script>
+</body>
+</html>
